@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Virtual poker chips for playing with real cards. One phone per player.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e3a28">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Poker Chips">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Poker Chips</title>
+<style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+/* One visual world: green felt table, dark wood rail at the bottom, casino chips. Single theme by choice. */
+:root{color-scheme:dark;--felt:#1c6647;--felt2:#0e3a28;--ink:#f3ecd9;--mute:rgba(243,236,217,.62);--line:rgba(243,236,217,.17);--rail:#2a1d16;--rail2:#3a2a20;--gold:#e2bb5e;--card:#f6f1e4;--cardink:#1d2023;
+--red:#c8402d;--green:#2fa463;--black:#1d2023;--purple:#6f4bc4;
+--body:"Barlow",system-ui,sans-serif;--num:"Barlow Condensed","Barlow",system-ui,sans-serif}
+html{background:var(--felt2)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{user-select:none;-webkit-user-select:none;overscroll-behavior:none;background:var(--felt2);color:var(--ink);font:500 16px/1.35 var(--body);display:flex;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+#app{width:100%;max-width:460px;height:100%;display:flex;flex-direction:column;background:radial-gradient(120% 70% at 50% 30%,var(--felt),var(--felt2));padding-top:env(safe-area-inset-top)}
+.view{flex:1;min-height:0;display:none;flex-direction:column}
+.view.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ============ TABLE ============ -->
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 0;font-size:14px;color:var(--mute)}
+.top b{color:var(--ink);font-weight:600;font-size:16px}
+.undo{padding:6px 0 6px 14px;color:var(--mute);font-size:14px}
+.spot{flex:1;min-height:170px;display:flex;flex-direction:column;padding:0 16px 12px}
+.spot.out{opacity:.5}
+.betbtn{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.piles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end;justify-items:center}
+.pile{width:100%;max-width:76px;display:grid;gap:5px;justify-items:center}
+.pile b{font:600 20px/1 var(--num)}
+.stk{width:100%;display:flex;flex-direction:column-reverse;gap:1.5px}
+.stk i{display:block;height:10px;border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.45);background:linear-gradient(90deg,var(--c) 0 14%,var(--card) 14% 27%,var(--c) 27% 73%,var(--card) 73% 86%,var(--c) 86%)}
+.pile:active:not(:disabled) .stk i:last-child{transform:translateY(-6px)}
+.bet{font-size:clamp(76px,30vw,150px);line-height:.9;font-weight:600;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.bet.zero{font-size:clamp(48px,17vw,84px);letter-spacing:.2em;padding-left:.2em;color:var(--line);text-shadow:none}
+.status{font-size:14px;color:var(--mute);min-height:19px}
+.rail{background:linear-gradient(var(--rail2),var(--rail));border-radius:26px 26px 0 0;padding:14px 16px 6px;display:grid;gap:14px;box-shadow:0 -3px 0 rgba(0,0,0,.25)}
+.mine{display:flex;justify-content:space-between;align-items:baseline}
+.mine span{color:var(--mute);font-size:14px}
+.mine b{font:600 42px/1 var(--num)}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;justify-items:center}
+.chip{width:100%;max-width:76px;aspect-ratio:1;border-radius:50%;position:relative;color:#fff;font:600 24px var(--num);display:grid;place-items:center;
+  background:radial-gradient(circle,var(--c) 0 60%,transparent 61%),repeating-conic-gradient(var(--card) 0 14deg,var(--c) 14deg 45deg);
+  box-shadow:0 4px 0 rgba(0,0,0,.45),0 6px 10px rgba(0,0,0,.35);transition:transform .08s}
+.chip::after{content:"";position:absolute;inset:17%;border-radius:50%;border:1.5px dashed rgba(255,255,255,.55)}
+.chip:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+.btn{height:52px;border:1.5px solid var(--line);border-radius:14px;font-weight:600;font-size:16px}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#2a1d16}
+</style>
+<section class="view on" id="v-table">
+  <div class="top"><b id="pname">Player</b><span><span id="pbuy">1 buy-in</span><button class="undo" id="undo">↶ Undo</button></span></div>
+  <div class="spot" id="spot">
+    <button class="betbtn" id="betbtn" aria-label="My bet this hand. Tap to type an amount">
+      <div class="bet num zero" id="bet">BET</div>
+      <div class="status" id="status"></div>
+    </button>
+    <div class="piles" id="piles"></div>
+  </div>
+  <div class="rail">
+    <div class="mine"><span>My chips</span><b id="stack">1,000</b></div>
+    <div class="chips" id="chips">
+      <button class="chip" style="--c:var(--red)" data-add="5">5</button>
+      <button class="chip" style="--c:var(--green)" data-add="25">25</button>
+      <button class="chip" style="--c:var(--black)" data-add="100">100</button>
+      <button class="chip" style="--c:var(--purple)" data-add="500">500</button>
+    </div>
+    <div class="acts">
+      <button class="btn" id="fold">Fold</button>
+      <button class="btn gold" id="won">Won pot</button>
+      <button class="btn" id="next" hidden>Next hand</button>
+      <button class="btn gold" id="rebuy" hidden>Buy in again</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GUIDE ============ -->
+<style>
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:8px 16px 0}
+.seg button{padding:8px 0;color:var(--mute);border-bottom:2px solid transparent;font-size:15px}
+.seg button.on{color:var(--ink);border-color:var(--gold)}
+.pages{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.pages::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;min-width:0;scroll-snap-align:start;overflow-y:auto;padding:4px 16px 16px}
+.hand{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0}
+.hand b{font-weight:600}
+.hand b span{color:var(--mute);font-weight:400;font-size:13px;display:block}
+.cards{display:flex;gap:3px}
+.cards i{font:600 15px var(--num);font-style:normal;background:var(--card);color:var(--cardink);border-radius:4px;min-width:27px;padding:5px 2px;text-align:center;box-shadow:0 1.5px 0 rgba(0,0,0,.3)}
+.cards i.r{color:var(--red)}.cards i.d{opacity:.45}
+.steps{display:grid;gap:12px;padding:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:26px 1fr;gap:8px;counter-increment:s}
+.steps li::before{content:counter(s);font:600 20px var(--num);color:var(--gold)}
+.steps b,.tips b{font-weight:600}
+.steps span,.tips p{color:var(--mute);font-size:14.5px;display:block}
+.tips{display:grid;gap:14px}
+h3{font:600 12.5px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:14px 0 8px}
+</style>
+<section class="view" id="v-guide">
+  <div class="seg" id="seg">
+    <button class="on" data-p="0">Hands</button><button data-p="1">How a hand goes</button><button data-p="2">Using the app</button>
+  </div>
+  <div class="pages" id="pages" tabindex="0">
+    <div class="page">
+      <h3>Strongest first · best 5 cards win</h3>
+      <div id="hands"></div>
+    </div>
+    <div class="page">
+      <h3>Texas Hold'em · one hand</h3>
+      <ol class="steps">
+        <li><div><b>Dealer and blinds</b><span>Pass a dealer marker (any coin) one seat to the left each hand. The player left of the dealer bets the small blind (5), the next player the big blind (10).</span></div></li>
+        <li><div><b>Two cards each, face down</b><span>First betting round. The player left of the big blind acts first, then clockwise.</span></div></li>
+        <li><div><b>Flop: 3 shared cards face up</b><span>Betting round. From here the first player left of the dealer starts.</span></div></li>
+        <li><div><b>Turn: 4th shared card</b><span>Betting round.</span></div></li>
+        <li><div><b>River: 5th shared card</b><span>Final betting round.</span></div></li>
+        <li><div><b>Showdown</b><span>Players still in show their cards. Best 5 cards out of your 2 plus the 5 shared cards takes the pot. If everyone else folds earlier, the last player left wins without showing.</span></div></li>
+      </ol>
+      <h3>On your turn</h3>
+      <div class="tips">
+        <div><b>Check</b><p>Nobody has bet more than you this round. Pass, stay in.</p></div>
+        <div><b>Call</b><p>Match the highest bet to stay in.</p></div>
+        <div><b>Raise</b><p>Bet more than the highest bet, by at least the big blind (or the size of the last raise).</p></div>
+        <div><b>Fold</b><p>Give up the hand. Chips you already bet stay in the pot.</p></div>
+        <div><b>A round ends</b><p>when everyone still in has bet the same amount, or is all in.</p></div>
+      </div>
+    </div>
+    <div class="page">
+      <h3>At the table</h3>
+      <div class="tips">
+        <div><b>Bet by tapping chips</b><p>The big number is everything you have put in this hand, across all rounds. Lay the phone on the table so everyone can read it.</p></div>
+        <div><b>To call</b><p>Make your number equal the highest number on the table. Tap the number to type an amount or go all in.</p></div>
+        <div><b>Changed your mind?</b><p>Tap a stack above a chip to take one chip back. Undo reverses your last action.</p></div>
+        <div><b>Fold</b><p>Your bet stays visible, dimmed, because those chips are in the pot.</p></div>
+        <div><b>Won</b><p>Add up every number on the table, yours included. Tap Won pot, type each bet and tap + between them. Split pot: each winner types their share.</p></div>
+        <div><b>Lost at showdown</b><p>Tap Fold. Once the winner has counted, tap Next hand.</p></div>
+        <div><b>All in for less</b><p>A player who is all in can win at most their own bet from each other player. The rest goes back to whoever bet it.</p></div>
+        <div><b>Install it</b><p>Android: tap Install when asked, or use the browser menu. iPhone: in Safari tap Share, then Add to Home Screen. After that it works without internet.</p></div>
+        <div><b>Out of chips</b><p>Buy in again. The app counts every buy-in so you can settle at the end.</p></div>
+      </div>
+      <h3>Suggested setup</h3>
+      <div class="tips">
+        <div><b>1,000 chips each, blinds 5 / 10</b><p>Everyone uses the same numbers. If the game drags, double the blinds every 20 to 30 minutes.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GAME ============ -->
+<style>
+#v-game{overflow-y:auto;padding:14px 16px 10px;gap:12px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile .l{color:var(--mute);font-size:14px}
+.tile .v{font-size:48px;line-height:1.05;font-weight:600}
+.tile .s{color:var(--mute);font-size:13px}
+.pos{color:#8fe0b0}.neg{color:#ff9d8a}
+.field{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.field input{width:130px;text-align:right;background:none;border:0;font-weight:600;padding:6px 0}
+.field input::placeholder{color:var(--mute);font-weight:400}
+.note{color:var(--mute);font-size:13.5px}
+.quiet{color:var(--mute);font-size:15px;padding:8px 0;align-self:flex-start;text-decoration:underline;text-underline-offset:3px}
+.ver{color:var(--mute);font-size:11px;text-align:center;opacity:.6;margin-top:auto}
+</style>
+<section class="view" id="v-game">
+  <div class="tiles">
+    <div class="tile"><div class="l">Buy-ins</div><div class="v num" id="g-count">1</div><div class="s" id="g-total"></div></div>
+    <div class="tile"><div class="l">Result</div><div class="v num" id="g-net">0</div><div class="s" id="g-money">chips won or lost</div></div>
+  </div>
+  <button class="btn" id="g-buy">Buy in again</button>
+  <p class="note">End-of-night check: everyone's chips added together should equal everyone's buy-ins added together.</p>
+  <div>
+    <label class="field">My name<input id="f-name" type="text" maxlength="14" autocomplete="off"></label>
+    <label class="field">Chips per buy-in<input id="f-buyin" type="number" inputmode="numeric" min="1"></label>
+    <label class="field">Buy-in cost<input id="f-price" type="number" inputmode="decimal" min="0" placeholder="optional"></label>
+  </div>
+  <button class="quiet" id="g-new">Start a new game</button>
+  <div class="ver" id="ver"></div>
+</section>
+
+<!-- ============ TABS + SHEETS ============ -->
+<style>
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--rail);padding-bottom:env(safe-area-inset-bottom)}
+.tabs a{text-align:center;padding:9px 0 8px;color:var(--mute);text-decoration:none;font-size:14px}
+.tabs a.on{color:var(--gold);font-weight:600}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.scrim.on{display:flex}
+.sheet{width:100%;max-width:460px;background:linear-gradient(var(--rail2),var(--rail));border-radius:26px 26px 0 0;padding:18px 16px calc(14px + env(safe-area-inset-bottom));display:grid;gap:10px}
+.sheet h2{font:600 18px var(--body)}
+.sheet p{color:var(--mute);font-size:14px}
+.kval{font-size:64px;line-height:1;font-weight:600;text-align:center;padding:4px 0}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.keys button{height:52px;font:600 26px var(--num);border-radius:12px}
+.keys button:active{background:var(--line)}
+.keys button.plus{color:var(--gold)}
+.kexp{color:var(--mute);font-size:15px;text-align:center;min-height:21px;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--card);color:var(--cardink);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;white-space:nowrap}
+.toast.on{opacity:1}
+.toast{top:calc(14px + env(safe-area-inset-top))}
+.bar{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;background:var(--card);color:var(--cardink);border-radius:99px;padding:5px 6px 5px 16px;display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.bar[hidden]{display:none}
+.bar .do{background:var(--cardink);color:var(--card);border-radius:99px;padding:7px 14px;font-weight:600}
+.bar .no{padding:7px 10px 7px 2px;color:var(--cardink);opacity:.6}
+</style>
+<nav class="tabs" id="tabs">
+  <a href="#table" class="on">Table</a><a href="#guide">Guide</a><a href="#game">Game</a>
+</nav>
+</div>
+
+<div class="scrim" id="kp">
+  <div class="sheet" role="dialog" aria-labelledby="kp-t">
+    <h2 id="kp-t"></h2><p id="kp-h"></p>
+    <div class="kval num" id="kp-v">0</div>
+    <div class="kexp num" id="kp-e"></div>
+    <div class="keys" id="keys"></div>
+    <div class="acts"><button class="btn" id="kp-x">Cancel</button><button class="btn" id="kp-all">All in</button><button class="btn gold" id="kp-ok">OK</button></div>
+  </div>
+</div>
+<div class="scrim" id="cf">
+  <div class="sheet" role="dialog" aria-labelledby="cf-t">
+    <h2 id="cf-t"></h2><p id="cf-h"></p>
+    <div class="acts"><button class="btn" id="cf-x">Cancel</button><button class="btn gold" id="cf-ok">Yes</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="bar" id="upd" hidden><span>New version ready</span><button class="do" id="upd-go">Update</button><button class="no" id="upd-no" aria-label="Later">✕</button></div>
+<div class="bar" id="ins" hidden><span>Install Poker Chips</span><button class="do" id="ins-go">Install</button><button class="no" id="ins-no" aria-label="Not now">✕</button></div>
+
+<script>
+const $=id=>document.getElementById(id), fmt=n=>Math.round(n).toLocaleString('en-US');
+const VERSION='1.0.0'; // keep in step with sw.js
+const KEY='poker-chips-v1';
+let S={name:'Player',buyin:1000,price:'',stack:1000,bet:0,chips:{},folded:false,buyins:1}, hist=[];
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function act(fn){hist.push(JSON.stringify(S));if(hist.length>40)hist.shift();fn();save();render()}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1600)}
+
+const DEN=[[5,'red'],[25,'green'],[100,'black'],[500,'purple']];
+const greedy=v=>{const c={};for(const[d]of[...DEN].reverse()){c[d]=Math.floor(v/d);v-=c[d]*d}return c};
+const addBet=n=>{if(n<=S.stack)act(()=>{S.stack-=n;S.bet+=n;S.chips[n]=(S.chips[n]||0)+1})};
+const takeBack=n=>{if(S.chips[n]>0&&!S.folded)act(()=>{S.chips[n]--;S.bet-=n;S.stack+=n})};
+const buyIn=()=>act(()=>{S.stack+=S.buyin;S.buyins++;toast('+'+fmt(S.buyin)+' chips · buy-in '+S.buyins)});
+
+function piles(){return DEN.map(([d,c])=>{const n=S.chips[d]||0;
+  return n?`<button class="pile" data-take="${d}" style="--c:var(--${c})" aria-label="${n} chips of ${d}. Take one back"${S.folded?' disabled':''}><span class="stk">${'<i></i>'.repeat(Math.min(n,10))}</span><b>×${n}</b></button>`:'<span></span>'}).join('')}
+
+function render(){
+  $('pname').textContent=S.name||'Player';
+  $('pbuy').textContent=S.buyins+(S.buyins===1?' buy-in':' buy-ins');
+  const b=$('bet');b.textContent=S.bet?fmt(S.bet):'BET';b.classList.toggle('zero',!S.bet);
+  $('piles').innerHTML=piles();$('stack').textContent=fmt(S.stack);
+  $('spot').classList.toggle('out',S.folded);
+  $('status').textContent=S.folded?(S.bet?'Folded · still in the pot':'Folded'):S.bet&&!S.stack?'All in':S.bet?'Tap a stack to take a chip back':'';
+  const broke=!S.stack&&!S.bet&&!S.folded;
+  document.querySelectorAll('[data-add]').forEach(x=>x.disabled=S.folded||+x.dataset.add>S.stack);
+  $('betbtn').disabled=S.folded||broke;
+  $('fold').hidden=$('won').hidden=S.folded||broke;$('next').hidden=!S.folded;$('rebuy').hidden=!broke;
+  $('undo').disabled=!hist.length;
+  const bought=S.buyins*S.buyin, net=S.stack+S.bet-bought, sign=net>0?'+':net<0?'−':'';
+  $('g-count').textContent=S.buyins;$('g-total').textContent=fmt(bought)+' chips bought';
+  const n=$('g-net');n.textContent=sign+fmt(Math.abs(net));n.className='v num '+(net>0?'pos':net<0?'neg':'');
+  const p=parseFloat(S.price);
+  $('g-money').textContent=p>0?sign+(Math.abs(net)/S.buyin*p).toFixed(2)+' in money':'chips won or lost';
+}
+
+/* table actions */
+$('chips').onclick=e=>{const b=e.target.closest('[data-add]');if(b)addBet(+b.dataset.add)};
+$('piles').onclick=e=>{const b=e.target.closest('[data-take]');if(b)takeBack(+b.dataset.take)};
+$('fold').onclick=()=>act(()=>{S.folded=true});
+$('next').onclick=()=>act(()=>{S.bet=0;S.chips={};S.folded=false});
+$('undo').onclick=()=>{if(hist.length){S=JSON.parse(hist.pop());save();render()}};
+$('rebuy').onclick=$('g-buy').onclick=()=>confirmBox('Buy in again?','Adds '+fmt(S.buyin)+' chips and counts as buy-in number '+(S.buyins+1)+'.',buyIn);
+$('g-new').onclick=()=>confirmBox('Start a new game?','Resets your chips to one buy-in and the buy-in count to 1.',()=>act(()=>{S.stack=S.buyin;S.bet=0;S.chips={};S.folded=false;S.buyins=1}));
+
+/* keypad */
+let kv='',ksum=0,kexp=[],kdone=null;
+function kshow(){$('kp-v').textContent=fmt(ksum+(+kv||0));$('kp-e').textContent=kexp.length?kexp.concat(kv?[kv]:[]).map(x=>fmt(+x)).join(' + ')+(kv?'':' +'):''}
+$('keys').innerHTML=['1','2','3','4','5','6','7','8','9','+','0','⌫'].map(k=>`<button data-k="${k}"${k==='+'?' class="plus" id="kp-plus" aria-label="Add another amount"':''}>${k}</button>`).join('');
+function keypad(title,hint,allin,done){kv='';ksum=0;kexp=[];kdone=done;$('kp-t').textContent=title;$('kp-h').textContent=hint;kshow();$('kp-all').hidden=!allin;$('kp-plus').style.visibility=allin?'hidden':'';$('kp').classList.add('on')}
+$('keys').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k==='+'){if(+kv){ksum+=+kv;kexp.push(kv);kv=''}}
+  else if(k==='⌫'){if(kv)kv=kv.slice(0,-1);else if(kexp.length){kv=kexp.pop();ksum-=+kv}}
+  else kv=(kv+k).slice(0,7);
+  kshow()};
+$('kp-x').onclick=()=>$('kp').classList.remove('on');
+$('kp-ok').onclick=()=>{$('kp').classList.remove('on');kdone(ksum+(+kv||0))};
+$('kp-all').onclick=()=>{$('kp').classList.remove('on');kdone(S.stack+S.bet)};
+$('betbtn').onclick=()=>keypad('Set my bet to','To call, type the highest bet on the table.',true,v=>{
+  const max=S.stack+S.bet;if(v>max){v=max;toast('All in for '+fmt(max))}
+  if(v!==S.bet)act(()=>{S.stack=max-v;S.bet=v;S.chips=greedy(v)})});
+$('won').onclick=()=>keypad('How much did you win?','Type each bet on the table, yours included. Tap + between them.',false,v=>{
+  if(v>0)act(()=>{S.stack+=v;S.bet=0;S.chips={};S.folded=false;toast('+'+fmt(v)+' chips')})});
+
+/* confirm sheet */
+let cdone=null;
+function confirmBox(t,h,done){cdone=done;$('cf-t').textContent=t;$('cf-h').textContent=h;$('cf').classList.add('on')}
+$('cf-x').onclick=()=>$('cf').classList.remove('on');
+$('cf-ok').onclick=()=>{$('cf').classList.remove('on');cdone()};
+
+/* settings */
+const F={'f-name':'name','f-buyin':'buyin','f-price':'price'};
+for(const id in F)$(id).oninput=e=>{const k=F[id],v=e.target.value;
+  if(k==='buyin'){const n=Math.floor(+v);if(n>0)S[k]=n;else return}else S[k]=v;
+  save();render()};
+function fill(){for(const id in F)$(id).value=S[F[id]]}
+
+/* guide: hand rankings (card list, number of cards from the right that don't count) */
+const HANDS=[['Royal flush','A to 10, same suit','A♥ K♥ Q♥ J♥ 10♥',0],['Straight flush','5 in a row, same suit','9♠ 8♠ 7♠ 6♠ 5♠',0],
+['Four of a kind','','Q♠ Q♥ Q♦ Q♣ 4♠',1],['Full house','three + a pair','J♠ J♥ J♣ 8♦ 8♣',0],['Flush','5 of the same suit','K♦ J♦ 8♦ 6♦ 3♦',0],
+['Straight','5 in a row, any suit','9♣ 8♥ 7♠ 6♦ 5♣',0],['Three of a kind','','7♠ 7♥ 7♣ K♠ 2♦',2],['Two pair','','A♠ A♦ 9♣ 9♥ 5♠',1],
+['One pair','','10♠ 10♥ K♣ 7♦ 3♠',3],['High card','highest card wins','A♠ J♦ 8♣ 5♥ 2♠',4]];
+$('hands').innerHTML=HANDS.map(([n,s,c,d])=>`<div class="hand"><b>${n}${s?`<span>${s}</span>`:''}</b><div class="cards">${
+  c.split(' ').map((x,i)=>`<i class="${/[♥♦]/.test(x)?'r':''}${i>=5-d?' d':''}">${x}</i>`).join('')}</div></div>`).join('');
+
+/* tabs */
+function route(){const h=['table','guide','game'].includes(location.hash.slice(1))?location.hash.slice(1):'table';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+h));
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.hash==='#'+h))}
+addEventListener('hashchange',route);
+
+/* guide carousel */
+const pages=$('pages'),segs=[...$('seg').children];let gp=0;
+const goPage=i=>{i=Math.max(0,Math.min(2,i));pages.scrollTo({left:i*pages.clientWidth,behavior:'smooth'})};
+$('seg').onclick=e=>{if(e.target.dataset.p)goPage(+e.target.dataset.p)};
+pages.onscroll=()=>{gp=Math.round(pages.scrollLeft/pages.clientWidth);segs.forEach((b,i)=>b.classList.toggle('on',i===gp))};
+pages.onkeydown=e=>{if(e.key==='ArrowRight')goPage(gp+1);if(e.key==='ArrowLeft')goPage(gp-1)};
+
+/* boot */
+function start(){
+  try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+  const cs=S.chips?DEN.reduce((t,[d])=>t+d*(S.chips[d]||0),0):-1;if(cs<0||cs>S.bet||S.bet-cs>=5)S.chips=greedy(S.bet);
+  $('ver').textContent='v'+VERSION;
+  fill();route();render();
+}
+start();
+
+/* keep the screen on while the phone lies on the table */
+let wl=null;
+async function awake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',awake);awake();
+
+/* install prompt (dismissable) */
+let installEvt=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;let off=false;try{off=!!localStorage.getItem('pc-noinstall')}catch(x){}if(!off)$('ins').hidden=false});
+$('ins-go').onclick=()=>{$('ins').hidden=true;if(installEvt){installEvt.prompt();installEvt=null}};
+$('ins-no').onclick=()=>{$('ins').hidden=true;try{localStorage.setItem('pc-noinstall','1')}catch(e){}};
+addEventListener('appinstalled',()=>{$('ins').hidden=true});
+
+/* versioning: a new version downloads in the background, then asks before taking over */
+let waitingSW=null,reloading=false;
+$('upd-go').onclick=()=>{try{sessionStorage.setItem('pc-updated','1')}catch(e){}$('upd').hidden=true;if(waitingSW)waitingSW.postMessage('skip');setTimeout(()=>location.reload(),3000)};
+$('upd-no').onclick=()=>{$('upd').hidden=true};
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const found=w=>{if(!w)return;const chk=()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){waitingSW=w;$('ins').hidden=true;$('upd').hidden=false}};chk();w.addEventListener('statechange',chk)};
+    found(reg.waiting);found(reg.installing);
+    reg.addEventListener('updatefound',()=>found(reg.installing));
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!waitingSW)return;reloading=true;location.reload()});
+}
+try{if(sessionStorage.getItem('pc-updated')){sessionStorage.removeItem('pc-updated');toast('Updated to v'+VERSION)}}catch(e){}
+</script>
+</body>
+</html>
