@@ -40,6 +40,12 @@ button:disabled{opacity:.35;cursor:default}
 .car::-webkit-scrollbar{display:none}
 .pp{flex:0 0 calc(100%/var(--n,1));min-width:0;scroll-snap-align:start;display:flex;flex-direction:column}
 .pp+.pp{box-shadow:-1px 0 0 var(--line)}
+/* two players on a tablet held upright: top and bottom, the top one turned to face the player opposite */
+.car.stack{flex-direction:column;overflow:hidden}
+.car.stack .pp{flex:1 1 0;min-height:0;width:100%}
+.car.stack .pp:first-child{transform:rotate(180deg)}
+.car.stack .pp+.pp{box-shadow:0 -1px 0 var(--line)}
+.scrim.flip{transform:rotate(180deg)}
 .pin{width:100%;max-width:460px;margin:0 auto;flex:1;min-height:0;display:flex;flex-direction:column}
 .strip{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 16px 0;min-height:30px}
 .strip.slim{min-height:18px}
@@ -153,7 +159,7 @@ h3{font:600 12.5px var(--body);letter-spacing:.12em;text-transform:uppercase;col
         <div><b>Won</b><p>Add up every number on the table, yours included. Tap Won pot, type each bet and tap + between them. Split pot: each winner types their share.</p></div>
         <div><b>Lost at showdown</b><p>Tap Fold. Once the winner has counted, tap Next hand.</p></div>
         <div><b>All in for less</b><p>A player who is all in can win at most their own bet from each other player. The rest goes back to whoever bet it.</p></div>
-        <div><b>Sharing a phone or tablet</b><p>In the Game tab, tap + Player to give someone a separate pile on this device. Swipe sideways to switch players. A tablet shows players side by side.</p></div>
+        <div><b>Sharing a phone or tablet</b><p>In the Game tab, tap + Player to give someone a separate pile on this device. Swipe sideways to switch players. A tablet shows players side by side. With two players on an upright tablet, they sit top and bottom, facing each other.</p></div>
         <div><b>Install it</b><p>Android: tap Install when asked, or use the browser menu. iPhone: in Safari tap Share, then Add to Home Screen. After that it works without internet.</p></div>
         <div><b>Out of chips</b><p>Buy in again. The app counts every buy-in so you can settle at the end.</p></div>
       </div>
@@ -246,11 +252,11 @@ h3{font:600 12.5px var(--body);letter-spacing:.12em;text-transform:uppercase;col
 <script>
 const $=id=>document.getElementById(id), fmt=n=>Math.round(n).toLocaleString('en-US');
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION='1.1.1'; // keep in step with sw.js
+const VERSION='1.2.0'; // keep in step with sw.js
 const KEY='poker-chips-v1';
 const DEN=[[5,'red'],[25,'green'],[100,'black'],[500,'purple']];
 const newPlayer=(id,name,buyin)=>({id,name,buyin,price:'',stack:buyin,bet:0,chips:{},folded:false,buyins:1});
-let S={players:[newPlayer(1,'Player',1000)],next:2}, hist={}, cur=0, N=1;
+let S={players:[newPlayer(1,'Player',1000)],next:2}, hist={}, cur=0, N=1, stacked=false, flip=false;
 const P=i=>S.players[i], many=()=>S.players.length>1;
 
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -309,7 +315,9 @@ function render(){
   [...carT.children].forEach((el,i)=>el.innerHTML=tableHTML(P(i)));
   [...carG.children].forEach((el,i)=>gameTiles(el,P(i)))}
 function layout(){ // how many players fit side by side
-  N=Math.max(1,Math.min(S.players.length,Math.floor($('app').clientWidth/330)));
+  const w=$('app').clientWidth,h=$('app').clientHeight;
+  N=Math.max(1,Math.min(S.players.length,Math.floor(w/330)));
+  stacked=S.players.length===2&&h>w&&w>=660&&h>=1000;carT.classList.toggle('stack',stacked);
   for(const c of[carT,carG])c.style.setProperty('--n',N);
   cur=Math.min(cur,S.players.length-N);go(cur,false)}
 function dots(){const d=S.players.length>N?S.players.map((p,i)=>`<i class="${i>=cur&&i<cur+N?'on':''}"></i>`).join(''):'';$('dots-t').innerHTML=$('dots-g').innerHTML=d}
@@ -339,7 +347,7 @@ const ACT={
   new:i=>confirmBox(who(i,'Start a new game?'),'Resets the chips to one buy-in and the buy-in count to 1.',()=>act(i,p=>{p.stack=p.buyin;p.bet=0;p.chips={};p.folded=false;p.buyins=1})),
   remove:i=>confirmBox('Remove '+(P(i).name||'this player')+'?','Their chips and buy-ins are deleted from this device.',()=>{S.players.splice(i,1);save();build()}),
 };
-for(const c of[carT,carG])c.onclick=e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;ACT[b.dataset.act](+b.closest('.pp').dataset.i,+b.dataset.v)};
+for(const c of[carT,carG])c.onclick=e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const i=+b.closest('.pp').dataset.i;flip=c===carT&&stacked&&i===0;ACT[b.dataset.act](i,+b.dataset.v)};
 carG.oninput=e=>{const f=e.target.dataset.f;if(!f)return;const el=e.target.closest('.pp'),p=P(+el.dataset.i),v=e.target.value;
   if(f==='buyin'){const n=Math.floor(+v);if(n>0)p.buyin=n;else return}else p[f]=v;
   save();carT.children[+el.dataset.i].innerHTML=tableHTML(p);gameTiles(el,p)};
@@ -355,7 +363,7 @@ $('np-name').onkeydown=e=>{if(e.key==='Enter')$('np-ok').click()};
 let kv='',ksum=0,kexp=[],kdone=null,kwho=0;
 function kshow(){$('kp-v').textContent=fmt(ksum+(+kv||0));$('kp-e').textContent=kexp.length?kexp.concat(kv?[kv]:[]).map(x=>fmt(+x)).join(' + ')+(kv?'':' +'):''}
 $('keys').innerHTML=['1','2','3','4','5','6','7','8','9','+','0','⌫'].map(k=>`<button data-k="${k}"${k==='+'?' class="plus" id="kp-plus" aria-label="Add another amount"':''}>${k}</button>`).join('');
-function keypad(title,hint,allin,i,done){kv='';ksum=0;kexp=[];kdone=done;kwho=i;$('kp-t').textContent=title;$('kp-h').textContent=hint;kshow();$('kp-all').hidden=!allin;$('kp-plus').style.visibility=allin?'hidden':'';$('kp').classList.add('on')}
+function keypad(title,hint,allin,i,done){kv='';ksum=0;kexp=[];kdone=done;kwho=i;$('kp-t').textContent=title;$('kp-h').textContent=hint;kshow();$('kp-all').hidden=!allin;$('kp-plus').style.visibility=allin?'hidden':'';$('kp').classList.toggle('flip',flip);$('kp').classList.add('on')}
 $('keys').onclick=e=>{const k=e.target.dataset.k;if(!k)return;
   if(k==='+'){if(+kv){ksum+=+kv;kexp.push(kv);kv=''}}
   else if(k==='⌫'){if(kv)kv=kv.slice(0,-1);else if(kexp.length){kv=kexp.pop();ksum-=+kv}}
@@ -367,7 +375,7 @@ $('kp-all').onclick=()=>{$('kp').classList.remove('on');kdone(P(kwho).stack+P(kw
 
 /* ---- confirm sheet ---- */
 let cdone=null;
-function confirmBox(t,h,done){cdone=done;$('cf-t').textContent=t;$('cf-h').textContent=h;$('cf').classList.add('on')}
+function confirmBox(t,h,done){cdone=done;$('cf-t').textContent=t;$('cf-h').textContent=h;$('cf').classList.toggle('flip',flip);$('cf').classList.add('on')}
 $('cf-x').onclick=()=>$('cf').classList.remove('on');
 $('cf-ok').onclick=()=>{$('cf').classList.remove('on');cdone()};
 
